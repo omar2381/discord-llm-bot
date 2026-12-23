@@ -4,6 +4,7 @@ import {
   ButtonStyle,
   PermissionFlagsBits,
 } from 'discord.js';
+import { createOllamaServer } from './ollama-server.js';
 import { createOllama, OllamaBusyError, OllamaUnavailableError } from './ollama.js';
 import { PendingActions } from './pending.js';
 import { runAgent } from './agent.js';
@@ -13,6 +14,17 @@ import { Cooldown } from '../util/cooldown.js';
 import { splitMessage } from '../util/splitMessage.js';
 
 export { AI_DISABLED_MESSAGE };
+
+async function healthOf(url) {
+  try {
+    const response = await fetch(`${String(url).replace(/\/+$/, '')}/api/tags`, {
+      signal: AbortSignal.timeout(3000),
+    });
+    return { ok: response.ok };
+  } catch {
+    return { ok: false };
+  }
+}
 
 /**
  * Everything the AI needs, built once and hung off ctx. When AI is off this is
@@ -24,11 +36,20 @@ export function createAi(config) {
     return { enabled: false };
   }
 
+  // Ollama is not a background service on this Mac: start it on the first
+  // request and stop it after idleMinutes without one.
+  const server = createOllamaServer({
+    url: config.ai.url,
+    model: config.ai.model,
+    idleMs: config.ai.idleMinutes * 60_000,
+    health: () => healthOf(config.ai.url),
+  });
   const ollama = createOllama({
     url: config.ai.url,
     model: config.ai.model,
     timeoutMs: config.ai.timeoutMs,
     numCtx: config.ai.numCtx,
+    server,
   });
   const pending = new PendingActions();
   setInterval(() => pending.sweep(), 60_000).unref?.();
@@ -36,7 +57,7 @@ export function createAi(config) {
   // One generation per minute per user by default; the owner is exempt.
   const limiter = new Cooldown(Math.ceil(60 / config.ai.rateLimitPerMin));
 
-  return { enabled: true, ollama, pending, limiter };
+  return { enabled: true, ollama, server, pending, limiter };
 }
 
 /** Is the AI allowed to answer here, and by this person? */

@@ -109,6 +109,7 @@ export function createOllama({
   timeoutMs = 60000,
   maxWaiting = 10,
   numCtx = 4096,
+  server = null,
 }) {
   const queue = new SerialQueue(maxWaiting);
   const endpoint = String(url).replace(/\/+$/, '');
@@ -140,6 +141,22 @@ export function createOllama({
     return response.json();
   }
 
+  async function generate({ messages, tools }) {
+    const data = await post(
+      '/api/chat',
+      {
+        model,
+        messages,
+        ...(tools?.length ? { tools } : {}),
+        stream: false,
+        keep_alive: '30m',
+        options: { temperature: 0.4, num_ctx: numCtx },
+      },
+      AbortSignal.timeout(timeoutMs),
+    );
+    return normaliseMessage(data.message ?? {});
+  }
+
   return {
     get queued() {
       return queue.size;
@@ -148,19 +165,13 @@ export function createOllama({
     /** One turn of conversation. Returns the assistant message, tool calls and all. */
     chat({ messages, tools }) {
       return queue.run(async () => {
-        const data = await post(
-          '/api/chat',
-          {
-            model,
-            messages,
-            ...(tools?.length ? { tools } : {}),
-            stream: false,
-            keep_alive: '30m',
-            options: { temperature: 0.4, num_ctx: numCtx },
-          },
-          AbortSignal.timeout(timeoutMs),
-        );
-        return normaliseMessage(data.message ?? {});
+        // Start Ollama on demand (and hold the idle stop off) when a manager is wired.
+        await server?.acquire();
+        try {
+          return await generate({ messages, tools });
+        } finally {
+          server?.release();
+        }
       });
     },
 

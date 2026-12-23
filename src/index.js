@@ -118,7 +118,8 @@ function shutdown(signal) {
   clearInterval(purgeTimer);
   client.destroy();
   db.close();
-  process.exit(0);
+  // Stop an Ollama server this bot started (never one it did not).
+  Promise.resolve(ctx.ai?.server?.stop?.()).finally(() => process.exit(0));
 }
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));

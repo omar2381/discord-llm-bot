@@ -18,6 +18,9 @@ const schema = z.object({
   AI_TIMEOUT_MS: z.coerce.number().int().min(1000).default(60000),
   AI_RATE_LIMIT_PER_MIN: z.coerce.number().int().min(1).default(5),
   AI_NUM_CTX: z.coerce.number().int().min(1024).max(32768).default(8192),
+  // Minutes without an AI request before the bot unloads its model and stops an
+  // Ollama server it started itself. 0 = never stop.
+  AI_IDLE_MINUTES: z.coerce.number().min(0).default(10),
   AI_ALLOWED_CHANNEL_IDS: z.string().default(''),
 });
 
@@ -50,6 +53,7 @@ export function buildConfig(env = process.env) {
       timeoutMs: env_.AI_TIMEOUT_MS,
       rateLimitPerMin: env_.AI_RATE_LIMIT_PER_MIN,
       numCtx: env_.AI_NUM_CTX,
+      idleMinutes: env_.AI_IDLE_MINUTES,
       allowedChannelIds: Object.freeze(
         env_.AI_ALLOWED_CHANNEL_IDS.split(',')
           .map((s) => s.trim())

@@ -70,6 +70,13 @@ service:install`, logs in `~/Library/Logs/discord-llm-bot/`), next to the
 Homebrew Ollama service, with `OLLAMA_MODEL=qwen3:30b-instruct`. README,
 "Running it around the clock", has the details.
 
+Ollama is **not** a background service any more (Omar stopped its brew service;
+keep it stopped). `src/ai/ollama-server.js` starts `ollama serve` as a child on
+the first AI request if nothing answers on a local `OLLAMA_URL`, and after
+`AI_IDLE_MINUTES` (default 10) without a request unloads the bot's model and
+stops that child by PID. A server somebody else started is never stopped. Never
+use pkill patterns.
+
 ## Not yet verified
 
 Nothing here has run against a real Discord server. Intents, role hierarchy,

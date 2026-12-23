@@ -150,7 +150,7 @@ model than `qwen2.5:3b` is noticeably better here if your machine can take one.
 
 ## Running it around the clock (macOS)
 
-The free way to keep it up is this Mac, beside Ollama: a LaunchAgent starts it
+The free way to keep it up is this Mac, with Ollama started on demand: the bot launches `ollama serve` on the first AI request and stops it (and unloads the model) after `AI_IDLE_MINUTES` idle, never touching one you started yourself. A LaunchAgent starts it
 at login, restarts it after a crash or a lost connection, and logs to
 `~/Library/Logs/discord-llm-bot/`. No hosting bill, and the AI stays local. A
 free cloud host would run the bot but not a model worth talking to, so it
