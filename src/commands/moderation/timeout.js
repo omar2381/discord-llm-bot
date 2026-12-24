@@ -2,6 +2,7 @@ import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.
 import { canModerate } from '../../features/permissions.js';
 import { logAction } from '../../features/modlog.js';
 import { formatDuration, parseDuration } from '../../util/duration.js';
+import { text } from '../../util/reply.js';
 
 export const MAX_TIMEOUT_MS = 28 * 86400000;
 
@@ -23,20 +24,33 @@ export const data = new SlashCommandBuilder()
   .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
   .setContexts(0);
 
+export const botPermissions = ['ModerateMembers'];
+
+export const examples = [
+  '/timeout user:@Sam duration:10m reason:cool off',
+  '/timeout user:@Sam duration:1d',
+];
+
 export async function execute(interaction, ctx) {
   const user = interaction.options.getUser('user');
   const reason = interaction.options.getString('reason') ?? 'No reason given';
-  const ms = parseDuration(interaction.options.getString('duration'));
+  const input = interaction.options.getString('duration');
+  const ms = parseDuration(input);
 
   if (ms === null) {
     return interaction.reply({
-      content: 'I could not read that duration. Try `10m`, `2h` or `1d`.',
+      content: text.invalidInput({
+        value: input,
+        what: 'duration',
+        examples: ['10m', '2h', '1d', '1h30m'],
+        rule: 'Units are s, m, h and d; the longest is 28d.',
+      }),
       flags: MessageFlags.Ephemeral,
     });
   }
   if (ms > MAX_TIMEOUT_MS) {
     return interaction.reply({
-      content: 'Discord caps timeouts at 28 days.',
+      content: `Discord caps timeouts at 28 days, and \`${formatDuration(ms)}\` is longer. Try \`28d\` or less, or \`/ban\`.`,
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -51,6 +65,13 @@ export async function execute(interaction, ctx) {
   });
   if (!check.ok) {
     return interaction.reply({ content: check.reason, flags: MessageFlags.Ephemeral });
+  }
+  // Discord never lets anyone time out an Administrator, whatever the roles.
+  if (target.permissions?.has?.(PermissionFlagsBits.Administrator)) {
+    return interaction.reply({
+      content: 'Discord does not allow timing out members with Administrator.',
+      flags: MessageFlags.Ephemeral,
+    });
   }
 
   await target.timeout(ms, `${interaction.user.tag}: ${reason}`);

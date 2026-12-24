@@ -14,6 +14,10 @@ export const data = new SlashCommandBuilder()
   .setDefaultMemberPermissions(PermissionFlagsBits.KickMembers)
   .setContexts(0);
 
+export const botPermissions = ['KickMembers'];
+
+export const examples = ['/kick user:@Sam reason:ignored warnings'];
+
 export async function execute(interaction, ctx) {
   const user = interaction.options.getUser('user');
   const reason = interaction.options.getString('reason') ?? 'No reason given';

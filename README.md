@@ -31,6 +31,41 @@ view|forget|clear|optout|optin` · `/ai enable|disable|status`
 **Dungeons and Dragons** — `/campaign start|status|recap|pause|resume|end|delete|list` ·
 `/character create|sheet|rest` · `/begin`
 
+`/help` lists them grouped; `/help command:remind` explains one command with
+its options and examples (the name autocompletes).
+
+### When something cannot be done
+
+Every refusal is a private message that says what is wrong and what to do
+about it, written in one place (`src/util/reply.js`):
+
+- **The bot lacks a permission** (checked before the command runs, from what
+  Discord resolved for this channel) or **its role is too low**: names the
+  permission or both roles, and where to fix it ("Server Settings → Roles →
+  Helper, turn on Ban Members").
+- **You lack a permission**: names it. A member above the bot or above you:
+  names the role.
+- **The AI**: off (no `OLLAMA_URL`; everything else still works), Ollama not
+  reachable, Ollama failed to start, model not pulled (`ollama pull <model>`),
+  or a timeout. Timeouts and outages get a **Retry** button only the asker can
+  press (in memory, ten minutes, gone after a restart).
+- **Cooldowns** show when the command is ready again as a live Discord
+  timestamp. A command needing a server, used in DMs, says so.
+- **Old buttons** after a restart (AI confirmations, Retry) say they expired and
+  remove themselves; role menus and rock-paper-scissors survive restarts.
+- **Bad input** (durations, message ids, welcome placeholders, poll options,
+  dice) echoes what was typed and gives an example that works.
+- **Empty lists** point at the command that fills them.
+
+Long lists (reminders, warnings, memories, campaigns) are cut to fit Discord's
+limits with "...and N more" instead of failing.
+
+Behind that, every interaction is answered within Discord's three seconds: a
+handler that has not answered after two seconds is deferred for it
+(`src/util/deadline.js`), errors are logged with the command, user and server
+but never shown raw, and Discord's own refusals (missing permissions, a deleted
+role) are translated into the fix.
+
 ## Setup
 
 Some of this only a human can do.
@@ -203,17 +238,26 @@ Logic that does not need Discord lives in `src/features/`, `src/ai/` and
 off the filesystem, so adding a file is all it takes:
 
 - `src/commands/**` exports `data` (a `SlashCommandBuilder`),
-  `execute(interaction, ctx)`, optionally `cooldownSeconds`.
+  `execute(interaction, ctx)`, optionally `cooldownSeconds`, `examples` (shown
+  by `/help`), `botPermissions` (PermissionFlagsBits names, or a function of
+  the interaction; checked before `execute`) and `autocomplete(interaction,
+  ctx)`.
 - `src/events/**` exports `name`, `execute(...args, ctx)`, optionally `once`.
 - `src/components/**` exports `prefix` and `execute(interaction, ctx)`; custom
   IDs are `prefix:arg1:arg2`.
 
 `ctx` is `{ db, config, logger, client, commands, components, ai }`.
 
+The bot and `npm run deploy:commands` load these through one registry
+(`src/util/registry.js`) that checks each file's contract; a test loads every
+real file through it, so a broken command fails `npm test` instead of being
+skipped at startup, and `deploy:commands` refuses to register a partial set.
+
 ## Checking it by hand
 
-Nothing here has been run against Discord yet, so this is the list to work
-through once it is connected:
+Nothing here has been run against Discord yet (still true on 2026-12-24, after
+the reply and robustness pass), so this is the list to work through once it is
+connected:
 
 - `/ping` answers with two numbers.
 - `/rps choice:rock`, then a **second account** presses Accept and picks. The
@@ -229,6 +273,18 @@ through once it is connected:
   `@Bot remind me in 10 minutes to stretch`. `@Bot timeout @someone for 5
   minutes` should offer a Confirm button to a moderator and refuse a regular
   member.
+- Replies (added 2026-12-24, only tested with fake objects): take **Ban
+  Members** off the bot's role and run `/ban`: the reply names the permission
+  and the fix. Move the bot's role below a member and `/timeout` them: it names
+  both roles. `/roll` twice quickly: the cooldown shows "in N seconds" and
+  counts down. With Ollama stopped and a non-local `OLLAMA_URL`, `/ask`: a
+  private "offline" with a Retry button; a second account pressing Retry is
+  refused. Restart the bot and press an old Confirm button: it says expired and
+  the buttons go. `/help command:` autocompletes.
+- The three-second safety net: a slow `/serverinfo` (or any command) should
+  show "thinking..." and then the answer, never "The application did not
+  respond". Whether Discord accepts a private follow-up after the public
+  placeholder is deleted is the part least certain without a real server.
 
 ## The landing page
 

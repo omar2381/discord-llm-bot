@@ -18,6 +18,11 @@ export const data = new SlashCommandBuilder()
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
   .setContexts(0);
 
+// Bulk delete reads the history first, then deletes.
+export const botPermissions = ['ViewChannel', 'ReadMessageHistory', 'ManageMessages'];
+
+export const examples = ['/purge count:20', '/purge count:50 user:@Sam'];
+
 export async function execute(interaction, ctx) {
   const count = interaction.options.getInteger('count');
   const user = interaction.options.getUser('user');
@@ -26,6 +31,14 @@ export async function execute(interaction, ctx) {
 
   const fetched = await interaction.channel.messages.fetch({ limit: count });
   const candidates = user ? fetched.filter((m) => m.author.id === user.id) : fetched;
+
+  if (candidates.size === 0) {
+    return interaction.editReply(
+      user
+        ? `None of the last ${count} messages here are from <@${user.id}>. Try a bigger \`count\`.`
+        : 'There are no messages here to delete.',
+    );
+  }
 
   // true = skip anything older than 14 days, which Discord refuses to bulk delete.
   const deleted = await interaction.channel.bulkDelete(candidates, true);

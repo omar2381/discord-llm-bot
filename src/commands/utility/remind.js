@@ -12,6 +12,8 @@ import {
   formatReminderLine,
   listReminders,
 } from '../../features/reminders.js';
+import { text } from '../../util/reply.js';
+import { fitLines } from '../../util/splitMessage.js';
 
 export const data = new SlashCommandBuilder()
   .setName('remind')
@@ -49,26 +51,39 @@ export const data = new SlashCommandBuilder()
 
 export const cooldownSeconds = 3;
 
+export const examples = [
+  '/remind me in:10m message:stretch',
+  '/remind me in:2h30m message:call home',
+  '/remind list',
+  '/remind cancel id:4',
+];
+
 export async function execute(interaction, ctx) {
   const sub = interaction.options.getSubcommand();
 
   if (sub === 'me') {
-    const ms = parseDuration(interaction.options.getString('in'));
+    const input = interaction.options.getString('in');
+    const ms = parseDuration(input);
     if (ms === null) {
       return interaction.reply({
-        content: 'I could not read that duration. Try `10m`, `2h30m` or `1d`.',
+        content: text.invalidInput({
+          value: input,
+          what: 'duration',
+          examples: ['10m', '2h30m', '1d'],
+          rule: 'Units are s, m, h and d.',
+        }),
         flags: MessageFlags.Ephemeral,
       });
     }
     if (ms < MIN_DURATION_MS) {
       return interaction.reply({
-        content: 'The shortest reminder is one minute.',
+        content: 'The shortest reminder is one minute. Try `1m` or more.',
         flags: MessageFlags.Ephemeral,
       });
     }
     if (ms > MAX_DURATION_MS) {
       return interaction.reply({
-        content: 'The longest reminder is a year.',
+        content: 'The longest reminder is a year. Try `365d` or less.',
         flags: MessageFlags.Ephemeral,
       });
     }
@@ -99,8 +114,8 @@ export async function execute(interaction, ctx) {
     const reminders = listReminders(ctx.db, interaction.user.id);
     return interaction.reply({
       content: reminders.length
-        ? reminders.map((reminder) => formatReminderLine(reminder)).join('\n')
-        : 'You have no reminders pending.',
+        ? fitLines(reminders.map((reminder) => formatReminderLine(reminder)))
+        : 'You have no reminders pending. `/remind me in:10m message:stretch` sets one.',
       flags: MessageFlags.Ephemeral,
     });
   }

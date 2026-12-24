@@ -5,7 +5,14 @@ import {
   SlashCommandBuilder,
 } from 'discord.js';
 import { getSettings, setSettings } from '../../features/guildSettings.js';
-import { DEFAULT_WELCOME, renderWelcome } from '../../features/welcome.js';
+import {
+  DEFAULT_WELCOME,
+  PLACEHOLDERS,
+  renderWelcome,
+  unknownPlaceholders,
+} from '../../features/welcome.js';
+import { missingIn } from '../../features/permissions.js';
+import { text } from '../../util/reply.js';
 
 export const data = new SlashCommandBuilder()
   .setName('welcome')
@@ -35,6 +42,11 @@ export const data = new SlashCommandBuilder()
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
   .setContexts(0);
 
+export const examples = [
+  '/welcome set channel:#welcome message:Welcome {user} to {server}!',
+  '/welcome test',
+];
+
 export async function execute(interaction, ctx) {
   const sub = interaction.options.getSubcommand();
   const ephemeral = { flags: MessageFlags.Ephemeral };
@@ -43,13 +55,27 @@ export async function execute(interaction, ctx) {
     const channel = interaction.options.getChannel('channel');
     const message = interaction.options.getString('message') ?? DEFAULT_WELCOME;
 
-    if (
-      !channel
-        .permissionsFor(interaction.guild.members.me)
-        ?.has(PermissionFlagsBits.SendMessages)
-    ) {
+    // The greeting is an embed, so Embed Links matters as much as Send.
+    const missing = missingIn(channel, interaction.guild.members.me, [
+      'ViewChannel',
+      'SendMessages',
+      'EmbedLinks',
+    ]);
+    if (missing.length) {
       return interaction.reply({
-        content: `I cannot send messages in <#${channel.id}>.`,
+        content: text.botMissing(missing, {
+          botRole: interaction.guild.members.me?.roles?.highest,
+          channelId: channel.id,
+          purpose: 'to greet people there',
+        }),
+        ...ephemeral,
+      });
+    }
+
+    const unknown = unknownPlaceholders(message);
+    if (unknown.length) {
+      return interaction.reply({
+        content: `I do not know ${unknown.map((p) => `\`${p}\``).join(', ')}. I can fill ${PLACEHOLDERS.map((p) => `\`${p}\``).join(' ')}, e.g. \`Welcome {user} to {server}!\``,
         ...ephemeral,
       });
     }
@@ -73,7 +99,7 @@ export async function execute(interaction, ctx) {
   const settings = getSettings(ctx.db, interaction.guildId);
   if (!settings.welcome_channel_id) {
     return interaction.reply({
-      content: 'No welcome message is set. Use `/welcome set`.',
+      content: 'No welcome message is set. `/welcome set channel:#welcome` turns it on.',
       ...ephemeral,
     });
   }
@@ -86,7 +112,7 @@ export async function execute(interaction, ctx) {
   });
 
   return interaction.reply({
-    content: `Posted to <#${settings.welcome_channel_id}>:\n\n${preview}`,
+    content: `New members will see this in <#${settings.welcome_channel_id}>:\n\n${preview}`,
     allowedMentions: { parse: [] },
     ...ephemeral,
   });

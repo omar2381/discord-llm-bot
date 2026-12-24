@@ -1,6 +1,7 @@
 import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import { canModerate } from '../../features/permissions.js';
 import { logAction } from '../../features/modlog.js';
+import { text } from '../../util/reply.js';
 
 export const data = new SlashCommandBuilder()
   .setName('ban')
@@ -20,6 +21,13 @@ export const data = new SlashCommandBuilder()
   )
   .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
   .setContexts(0);
+
+export const botPermissions = ['BanMembers'];
+
+export const examples = [
+  '/ban user:@Sam reason:spam links',
+  '/ban user:@Sam delete_days:1',
+];
 
 export async function execute(interaction, ctx) {
   const user = interaction.options.getUser('user');
@@ -42,7 +50,7 @@ export async function execute(interaction, ctx) {
     }
   } else if (!interaction.member.permissions.has(PermissionFlagsBits.BanMembers)) {
     return interaction.reply({
-      content: 'You do not have permission to do that.',
+      content: text.memberMissing(['BanMembers']),
       flags: MessageFlags.Ephemeral,
     });
   }

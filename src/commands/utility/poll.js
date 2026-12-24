@@ -35,6 +35,11 @@ export const data = new SlashCommandBuilder()
 
 export const cooldownSeconds = 10;
 
+export const examples = [
+  '/poll question:Pizza or tacos? options:pizza | tacos',
+  '/poll question:Game night? options:Fri | Sat | Sun hours:48 multi:True',
+];
+
 export async function execute(interaction) {
   const question = interaction.options.getString('question');
   const { options, error } = parsePollOptions(interaction.options.getString('options'));

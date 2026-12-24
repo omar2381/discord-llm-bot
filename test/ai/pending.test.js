@@ -63,3 +63,16 @@ test('sweeping drops only what has expired', () => {
 test('an unknown id is simply expired', () => {
   assert.equal(new PendingActions().claim('nope', 'u1').error, 'expired');
 });
+
+test('a claimed action can be put back, but not after it expired', () => {
+  let now = 0;
+  const pending = new PendingActions({ now: () => now, ttlMs: 1000 });
+  const id = pending.add({ requesterId: 'u', toolName: 't', args: {}, description: 'd' });
+  const { action } = pending.claim(id, 'u');
+  assert.equal(pending.size, 0);
+  pending.restore(action);
+  assert.equal(pending.claim(id, 'u').action.id, id);
+  now = 5000;
+  pending.restore(action);
+  assert.equal(pending.size, 0);
+});

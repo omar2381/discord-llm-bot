@@ -1,9 +1,12 @@
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder, version } from 'discord.js';
 import { formatDuration } from '../../util/duration.js';
+import { COLOURS } from '../../util/style.js';
 
 export const data = new SlashCommandBuilder()
   .setName('stats')
   .setDescription('How the bot itself is doing');
+
+export const examples = ['/stats'];
 
 export async function execute(interaction, ctx) {
   if (ctx.config.ownerId && interaction.user.id !== ctx.config.ownerId) {
@@ -13,10 +16,14 @@ export async function execute(interaction, ctx) {
     });
   }
 
+  // The Ollama health check can take five seconds; Discord allows three.
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
   const memory = process.memoryUsage();
   const health = ctx.ai.enabled ? await ctx.ai.ollama.health() : null;
 
   const embed = new EmbedBuilder()
+    .setColor(COLOURS.brand)
     .setTitle('Bot status')
     .addFields(
       { name: 'Uptime', value: formatDuration(process.uptime() * 1000), inline: true },
@@ -37,18 +44,22 @@ export async function execute(interaction, ctx) {
         value: ctx.ai.enabled
           ? [
               `\`${ctx.config.ai.model}\``,
-              health.ok ? 'reachable' : `unreachable (${health.reason})`,
+              health.ok
+                ? 'running'
+                : ctx.ai.server?.canStart
+                  ? 'not running (starts on the next AI request)'
+                  : 'unreachable',
               health.ok && !health.hasModel ? 'model not pulled' : null,
               `${ctx.ai.ollama.queued} in the queue`,
             ]
               .filter(Boolean)
               .join('\n')
-          : 'off',
+          : 'off (no OLLAMA_URL)',
       },
     )
     .setFooter({ text: `Reminders pending: ${pendingReminders(ctx.db)}` });
 
-  await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+  await interaction.editReply({ embeds: [embed] });
 }
 
 function pendingReminders(db) {

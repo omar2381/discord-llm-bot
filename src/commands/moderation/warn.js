@@ -19,6 +19,8 @@ export const data = new SlashCommandBuilder()
   .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
   .setContexts(0);
 
+export const examples = ['/warn user:@Sam reason:no spoilers outside #spoilers'];
+
 export async function execute(interaction, ctx) {
   const user = interaction.options.getUser('user');
   const reason = interaction.options.getString('reason');

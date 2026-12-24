@@ -27,3 +27,14 @@ test('keys are independent, and clear releases one', () => {
   cooldown.clear('a');
   assert.equal(cooldown.check('a'), 0);
 });
+
+test('readyAt says when a key may act again, without spending an attempt', () => {
+  let now = 1000;
+  const cooldown = new Cooldown(5, () => now);
+  assert.equal(cooldown.readyAt('a'), 0);
+  cooldown.check('a');
+  assert.equal(cooldown.readyAt('a'), 6000);
+  assert.equal(cooldown.readyAt('a'), 6000, 'asking twice changes nothing');
+  now = 6000;
+  assert.equal(cooldown.readyAt('a'), 0);
+});

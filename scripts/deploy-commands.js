@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getConfig } from '../src/config.js';
 import { logger } from '../src/logger.js';
-import { loadModules } from '../src/util/loadModules.js';
+import { loadRegistry } from '../src/util/registry.js';
 
 const global = process.argv.includes('--global');
 const config = getConfig();
@@ -13,15 +13,15 @@ if (!global && !config.devGuildId) {
   process.exit(1);
 }
 
-const commandsDir = join(dirname(fileURLToPath(import.meta.url)), '../src/commands');
-const body = [];
-for (const { path, module } of await loadModules(commandsDir)) {
-  if (!module.data) {
-    logger.warn({ path }, 'skipping file without exported data');
-    continue;
-  }
-  body.push(module.data.toJSON());
+const srcDir = join(dirname(fileURLToPath(import.meta.url)), '../src');
+const { commands, problems } = await loadRegistry(srcDir);
+// The same contract check the bot runs. Registering a partial set would delete
+// the broken command from Discord, so refuse instead.
+if (problems.length) {
+  for (const { path, reason } of problems) logger.error({ path }, reason);
+  process.exit(1);
 }
+const body = [...commands.values()].map((command) => command.data.toJSON());
 
 const rest = new REST().setToken(config.token);
 const route = global

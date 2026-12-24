@@ -2,18 +2,23 @@ import {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
+  MessageFlags,
   PermissionFlagsBits,
 } from 'discord.js';
 import { createOllamaServer } from './ollama-server.js';
-import { createOllama, OllamaBusyError, OllamaUnavailableError } from './ollama.js';
+import { createOllama } from './ollama.js';
+import { describeAiError } from './errors.js';
 import { PendingActions } from './pending.js';
 import { runAgent } from './agent.js';
 import { AI_DISABLED_MESSAGE } from './prompts.js';
 import { getSettings } from '../features/guildSettings.js';
 import { Cooldown } from '../util/cooldown.js';
 import { splitMessage } from '../util/splitMessage.js';
+import { notice, respond, text } from '../util/reply.js';
 
 export { AI_DISABLED_MESSAGE };
+
+export const RETRY_TTL_MS = 10 * 60 * 1000;
 
 async function healthOf(url) {
   try {
@@ -52,12 +57,19 @@ export function createAi(config) {
     server,
   });
   const pending = new PendingActions();
-  setInterval(() => pending.sweep(), 60_000).unref?.();
+  // Questions that failed in a way a retry could fix, behind a Retry button
+  // only the asker can press. In memory, like confirmations: after a restart
+  // the button says it has expired.
+  const retries = new PendingActions({ ttlMs: RETRY_TTL_MS });
+  setInterval(() => {
+    pending.sweep();
+    retries.sweep();
+  }, 60_000).unref?.();
 
   // One generation per minute per user by default; the owner is exempt.
   const limiter = new Cooldown(Math.ceil(60 / config.ai.rateLimitPerMin));
 
-  return { enabled: true, ollama, server, pending, limiter };
+  return { enabled: true, ollama, server, pending, retries, limiter };
 }
 
 /** Is the AI allowed to answer here, and by this person? */
@@ -66,17 +78,29 @@ export function aiAllowed({ ctx, guildId, channelId, userId }) {
 
   const settings = getSettings(ctx.db, guildId);
   if (!settings.ai_enabled) {
-    return { ok: false, reason: 'The AI is switched off in this server.' };
+    return {
+      ok: false,
+      reason:
+        'The AI is switched off in this server. Someone with Manage Server can turn it on with `/ai enable`.',
+    };
   }
 
   const allowed = ctx.config.ai.allowedChannelIds;
   if (allowed.length && !allowed.includes(channelId)) {
-    return { ok: false, reason: 'The AI is not enabled in this channel.' };
+    return {
+      ok: false,
+      reason: 'The AI only answers in certain channels on this bot, and this is not one.',
+    };
   }
 
   if (userId !== ctx.config.ownerId) {
     const wait = ctx.ai.limiter.check(userId);
-    if (wait > 0) return { ok: false, reason: `Give me ${wait}s.` };
+    if (wait > 0) {
+      return {
+        ok: false,
+        reason: text.cooldown({ readyAt: ctx.ai.limiter.readyAt(userId) }),
+      };
+    }
   }
 
   return { ok: true };
@@ -130,14 +154,26 @@ export function confirmationNotice(pending) {
  * behave identically: same rate limit, same splitting, same confirmations, and
  * never a ping from model output.
  */
-export async function answer({ ctx, message, prompt, member, channel, guild }) {
-  const check = aiAllowed({
-    ctx,
-    guildId: guild.id,
-    channelId: channel.id,
-    userId: member.id,
-  });
-  if (!check.ok) return { refused: check.reason };
+export async function answer({
+  ctx,
+  message,
+  prompt,
+  member,
+  channel,
+  guild,
+  checked = false,
+}) {
+  // `checked`: the caller already ran aiAllowed (and spent the rate limit), so
+  // it could refuse privately before deferring.
+  if (!checked) {
+    const check = aiAllowed({
+      ctx,
+      guildId: guild.id,
+      channelId: channel.id,
+      userId: member.id,
+    });
+    if (!check.ok) return { refused: check.reason };
+  }
 
   const history = await recentHistory(channel, {
     limit: ctx.config.ai.maxHistory,
@@ -160,26 +196,16 @@ export async function answer({ ctx, message, prompt, member, channel, guild }) {
       botName: ctx.client.user.username,
     });
   } catch (error) {
-    if (error instanceof OllamaBusyError) {
-      return { refused: 'I am busy, try again in a moment.' };
-    }
-    if (error.name === 'TimeoutError' || error.name === 'AbortError') {
-      return { refused: 'That took too long. Try something shorter.' };
-    }
-    if (error instanceof OllamaUnavailableError) {
-      ctx.logger.warn({ err: error }, 'AI asked while Ollama is down');
-      return { refused: 'The AI is offline right now. Everything else still works.' };
-    }
-    if (error.modelMissing) {
-      ctx.logger.error({ err: error }, 'OLLAMA_MODEL is not pulled');
-      return { refused: 'The AI model is not installed on the server yet.' };
-    }
-    if (error.contextTooSmall) {
-      ctx.logger.warn({ err: error }, 'AI prompt exceeds AI_NUM_CTX');
-      return { refused: 'That is more than I can read at once. Ask something shorter.' };
-    }
-    ctx.logger.error({ err: error }, 'AI failed');
-    return { refused: 'The AI is not answering right now.' };
+    const failure = describeAiError(error, {
+      who: 'assistant',
+      model: ctx.config.ai.model,
+      timeoutMs: ctx.config.ai.timeoutMs,
+    });
+    ctx.logger[failure.level](
+      { err: error, kind: failure.kind, guildId: guild.id, userId: member.id },
+      'AI answer failed',
+    );
+    return { refused: failure.message, failure };
   }
 
   const notice = confirmationNotice(result.pending);
@@ -194,6 +220,70 @@ export async function answer({ ctx, message, prompt, member, channel, guild }) {
     confirmations: result.pending,
     rows,
   };
+}
+
+/** A Retry button for one stored question; the id is the retry store's. */
+export function retryRow(id) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`airetry:${id}`)
+      .setLabel('Retry')
+      .setStyle(ButtonStyle.Secondary),
+  );
+}
+
+/**
+ * The buttons to put under a failed answer: a Retry the asker alone can press,
+ * when the failure is one a retry could fix (a timeout, a busy or sleeping
+ * Ollama), otherwise none.
+ */
+export function retryComponents(ctx, { result, userId, prompt, isPrivate = false }) {
+  if (!result?.failure?.retry || !ctx.ai.retries) return [];
+  const id = ctx.ai.retries.add({
+    requesterId: userId,
+    toolName: 'retry',
+    args: { prompt, isPrivate },
+    description: 'retry a question',
+  });
+  return [retryRow(id)];
+}
+
+/**
+ * Show an answer() result on a deferred interaction: the first chunk replaces
+ * the "thinking..." placeholder, the rest follow. A failure is shown only to
+ * the asker, with a Retry button when a retry could help.
+ */
+export async function deliverToInteraction(
+  interaction,
+  ctx,
+  result,
+  { prompt, isPrivate },
+) {
+  if (result.refused) {
+    const components = retryComponents(ctx, {
+      result,
+      userId: interaction.user.id,
+      prompt,
+      isPrivate,
+    });
+    return respond(interaction, notice(result.refused, { components }), {
+      logger: ctx.logger,
+    });
+  }
+
+  const [first, ...rest] = result.chunks;
+  await interaction.editReply({
+    content: first,
+    components: result.rows,
+    allowedMentions: { parse: [] },
+  });
+  for (const chunk of rest) {
+    await interaction.followUp({
+      content: chunk,
+      flags: isPrivate ? MessageFlags.Ephemeral : undefined,
+      allowedMentions: { parse: [] },
+    });
+  }
 }
 
 export function canSendIn(channel, me) {

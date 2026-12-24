@@ -1,4 +1,4 @@
-import { OllamaBusyError, OllamaUnavailableError } from '../../ai/ollama.js';
+import { describeAiError } from '../../ai/errors.js';
 import { playTurn, summariseCampaign } from '../../ai/dm/index.js';
 import { getCampaign, needsSummary } from './campaigns.js';
 import { partyFor } from './characters.js';
@@ -20,7 +20,10 @@ export function isBusy(campaignId) {
 
 export async function takeTurn({ ctx, campaign, action, actor }) {
   if (!ctx.ai.enabled) {
-    return { refused: 'The dungeon master needs the AI, which is not configured.' };
+    return {
+      refused:
+        'The dungeon master needs the AI, which is turned off on this bot (no OLLAMA_URL is set). Everything else still works.',
+    };
   }
   if (campaign.status !== 'active') {
     return {
@@ -57,38 +60,16 @@ export async function takeTurn({ ctx, campaign, action, actor }) {
 
     return { ...result, chunks: splitMessage(result.narration) };
   } catch (error) {
-    if (error instanceof OllamaBusyError) {
-      return { refused: 'I am busy. Give me a moment and say it again.' };
-    }
-    if (error.name === 'TimeoutError' || error.name === 'AbortError') {
-      return { refused: 'That took too long. Try saying it more plainly.' };
-    }
-    if (error instanceof OllamaUnavailableError) {
-      ctx.logger.warn(
-        { err: error, campaign: campaign.id },
-        'DM asked while Ollama is down',
-      );
-      return {
-        refused:
-          'The dungeon master is away from the table (the AI is offline). Try again later.',
-      };
-    }
-    if (error.modelMissing) {
-      ctx.logger.error({ err: error }, 'OLLAMA_MODEL is not pulled');
-      return { refused: 'The dungeon master model is not installed on the server yet.' };
-    }
-    if (error.contextTooSmall) {
-      ctx.logger.warn(
-        { err: error, campaign: campaign.id },
-        'DM prompt exceeds AI_NUM_CTX',
-      );
-      return {
-        refused:
-          'The story has grown longer than I can hold. Ask the server owner to raise AI_NUM_CTX.',
-      };
-    }
-    ctx.logger.error({ err: error, campaign: campaign.id }, 'dungeon master failed');
-    return { refused: 'The dungeon master has lost their notes. Try again.' };
+    const described = describeAiError(error, {
+      who: 'dm',
+      model: ctx.config?.ai?.model,
+      timeoutMs: ctx.config?.ai?.timeoutMs,
+    });
+    ctx.logger[described.level](
+      { err: error, campaign: campaign.id, kind: described.kind },
+      'dungeon master turn failed',
+    );
+    return { refused: described.message, failure: described };
   } finally {
     inFlight.delete(campaign.id);
   }

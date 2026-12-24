@@ -6,7 +6,12 @@ import {
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from 'discord.js';
-import { botCanManageRole, isDangerousRole } from '../../features/permissions.js';
+import {
+  botCanManageRole,
+  dangerousRoleReason,
+  isDangerousRole,
+} from '../../features/permissions.js';
+import { notice, text } from '../../util/reply.js';
 import { MAX_MENU_ROLES, chunkButtons } from '../../features/welcome.js';
 
 export const data = new SlashCommandBuilder()
@@ -44,11 +49,37 @@ export const data = new SlashCommandBuilder()
   .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
   .setContexts(0);
 
+export const examples = [
+  '/rolemenu create title:Pick your colour roles:@Red @Blue @Green',
+  '/rolemenu delete message_id:123456789012345678',
+];
+
+/** create posts the menu in this channel. */
+export function botPermissions(interaction) {
+  return interaction.options.getSubcommand(false) === 'create'
+    ? ['ViewChannel', 'SendMessages', 'ManageRoles']
+    : [];
+}
+
+const SNOWFLAKE = /^\d{17,20}$/;
+
 export async function execute(interaction, ctx) {
   const ephemeral = { flags: MessageFlags.Ephemeral };
 
   if (interaction.options.getSubcommand() === 'delete') {
-    const messageId = interaction.options.getString('message_id');
+    const messageId = interaction.options.getString('message_id').trim();
+    if (!SNOWFLAKE.test(messageId)) {
+      return interaction.reply(
+        notice(
+          text.invalidInput({
+            value: messageId,
+            what: 'message id',
+            examples: ['123456789012345678'],
+            rule: 'Turn on Developer Mode (User Settings → Advanced), then right-click the menu message → Copy Message ID.',
+          }),
+        ),
+      );
+    }
     const removed = ctx.db
       .prepare('DELETE FROM role_menus WHERE message_id = ? AND guild_id = ?')
       .run(messageId, interaction.guildId).changes;
@@ -68,7 +99,8 @@ export async function execute(interaction, ctx) {
 
   if (!ids.length) {
     return interaction.reply({
-      content: 'Mention at least one role, like `@Red @Blue`.',
+      content:
+        'Mention at least one role in `roles`, like `@Red @Blue` (type @ and pick the role).',
       ...ephemeral,
     });
   }
@@ -86,7 +118,7 @@ export async function execute(interaction, ctx) {
     if (!role) continue;
     if (isDangerousRole(role)) {
       return interaction.reply({
-        content: `<@&${role.id}> carries permissions I will not hand out from a menu.`,
+        content: dangerousRoleReason(role),
         allowedMentions: { parse: [] },
         ...ephemeral,
       });
@@ -94,7 +126,7 @@ export async function execute(interaction, ctx) {
     const check = botCanManageRole({ me, role });
     if (!check.ok) {
       return interaction.reply({
-        content: `<@&${role.id}>: ${check.reason}`,
+        content: check.reason,
         allowedMentions: { parse: [] },
         ...ephemeral,
       });
@@ -104,7 +136,7 @@ export async function execute(interaction, ctx) {
 
   if (!roles.length) {
     return interaction.reply({
-      content: 'None of those roles exist here.',
+      content: 'None of those roles exist in this server any more.',
       ...ephemeral,
     });
   }

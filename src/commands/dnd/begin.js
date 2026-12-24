@@ -1,6 +1,7 @@
-import { MessageFlags, SlashCommandBuilder } from 'discord.js';
+import { SlashCommandBuilder } from 'discord.js';
 import { campaignForChannel } from '../../features/dnd/campaigns.js';
 import { footerFor, takeTurn } from '../../features/dnd/play.js';
+import { notice, respond } from '../../util/reply.js';
 
 export const data = new SlashCommandBuilder()
   .setName('begin')
@@ -9,19 +10,23 @@ export const data = new SlashCommandBuilder()
 
 export const cooldownSeconds = 10;
 
+export const examples = ['/begin'];
+
 export async function execute(interaction, ctx) {
   const campaign = campaignForChannel(ctx.db, interaction.channelId);
   if (!campaign) {
-    return interaction.reply({
-      content: 'Run this inside a campaign thread.',
-      flags: MessageFlags.Ephemeral,
-    });
+    return interaction.reply(
+      notice(
+        'Run this inside a campaign thread. `/campaign list` shows them; `/campaign start` makes one.',
+      ),
+    );
   }
 
   await interaction.deferReply();
 
   const result = await takeTurn({ ctx, campaign, action: null, actor: null });
-  if (result.refused) return interaction.editReply(result.refused);
+  // Only the person who pressed it needs to know why nothing happened.
+  if (result.refused) return respond(interaction, notice(result.refused), ctx);
 
   const [first, ...rest] = result.chunks;
   await interaction.editReply({ content: first, allowedMentions: { parse: [] } });

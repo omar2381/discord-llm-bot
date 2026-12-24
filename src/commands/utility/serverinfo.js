@@ -1,4 +1,5 @@
 import { EmbedBuilder, SlashCommandBuilder, time } from 'discord.js';
+import { COLOURS } from '../../util/style.js';
 
 export const data = new SlashCommandBuilder()
   .setName('serverinfo')
@@ -7,11 +8,14 @@ export const data = new SlashCommandBuilder()
 
 export const cooldownSeconds = 5;
 
+export const examples = ['/serverinfo'];
+
 export async function execute(interaction) {
   const guild = interaction.guild;
   const owner = await guild.fetchOwner().catch(() => null);
 
   const embed = new EmbedBuilder()
+    .setColor(COLOURS.brand)
     .setTitle(guild.name)
     .setThumbnail(guild.iconURL({ size: 256 }))
     .addFields(

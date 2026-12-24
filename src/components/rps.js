@@ -3,7 +3,8 @@ import { choiceOptions, formatResult, getResult } from '../features/rps.js';
 
 export const prefix = 'rps';
 
-const EXPIRED = 'This challenge has expired.';
+const EXPIRED =
+  'This challenge has expired (challenges last a day) or was already played. Start one with `/rps`.';
 
 export async function execute(interaction, ctx) {
   const [, action, gameId] = interaction.customId.split(':');
@@ -47,7 +48,10 @@ export async function execute(interaction, ctx) {
 
   if (action === 'choose') {
     if (interaction.user.id !== game.opponent_id) {
-      return interaction.reply({ content: EXPIRED, flags: MessageFlags.Ephemeral });
+      return interaction.reply({
+        content: 'This is not your game. Press Accept on an open challenge to play.',
+        flags: MessageFlags.Ephemeral,
+      });
     }
 
     const theirChoice = interaction.values[0];

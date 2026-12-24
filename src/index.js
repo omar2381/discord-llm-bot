@@ -1,10 +1,10 @@
-import { Client, Collection, Events, GatewayIntentBits } from 'discord.js';
-import { dirname, join } from 'node:path';
+import { Client, Events, GatewayIntentBits } from 'discord.js';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getConfig } from './config.js';
 import { logger } from './logger.js';
 import { openDatabase } from './db/index.js';
-import { loadModules } from './util/loadModules.js';
+import { bindEvents, loadRegistry } from './util/registry.js';
 import { startReminderLoop } from './features/reminders.js';
 import { purgeOldGames } from './components/rps.js';
 import { createAi } from './ai/index.js';
@@ -40,36 +40,11 @@ const client = new Client({
   ],
 });
 
-const commands = new Collection();
-const components = new Collection();
 const ai = createAi(config);
+const { commands, components, events, problems } = await loadRegistry(here);
+for (const { path, reason } of problems) logger.warn({ path }, `skipping: ${reason}`);
 const ctx = { db, config, logger, client, commands, components, ai };
-
-for (const { path, module } of await loadModules(join(here, 'commands'))) {
-  if (!module.data || typeof module.execute !== 'function') {
-    logger.warn({ path }, 'skipping command without data/execute');
-    continue;
-  }
-  commands.set(module.data.name, { ...module, sourcePath: path });
-}
-
-for (const { path, module } of await loadModules(join(here, 'components'))) {
-  if (!module.prefix || typeof module.execute !== 'function') {
-    logger.warn({ path }, 'skipping component without prefix/execute');
-    continue;
-  }
-  components.set(module.prefix, module);
-}
-
-for (const { path, module } of await loadModules(join(here, 'events'))) {
-  if (!module.name || typeof module.execute !== 'function') {
-    logger.warn({ path }, 'skipping event without name/execute');
-    continue;
-  }
-  const handler = (...args) => module.execute(...args, ctx);
-  if (module.once) client.once(module.name, handler);
-  else client.on(module.name, handler);
-}
+bindEvents(client, events, ctx);
 
 logger.info({ commands: commands.size, components: components.size }, 'modules loaded');
 

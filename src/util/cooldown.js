@@ -23,6 +23,15 @@ export class Cooldown {
     return 0;
   }
 
+  /**
+   * When `key` may act again, as a millisecond timestamp, or 0 if it already
+   * may. Does not record an attempt. Used to show "ready <t:...:R>".
+   */
+  readyAt(key) {
+    const until = this.#last.get(key) ?? 0;
+    return this.#now() < until ? until : 0;
+  }
+
   clear(key) {
     this.#last.delete(key);
   }

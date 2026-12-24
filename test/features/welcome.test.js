@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_WELCOME,
+  unknownPlaceholders,
   chunkButtons,
   renderWelcome,
 } from '../../src/features/welcome.js';
@@ -48,4 +49,13 @@ test('25 roles fit in five rows, which is Discord’s limit', () => {
   const rows = chunkButtons(Array.from({ length: 25 }, (_, i) => i));
   assert.equal(rows.length, 5);
   for (const row of rows) assert.equal(row.length, 5);
+});
+
+test('unknown placeholders are found so /welcome set can name them', () => {
+  assert.deepEqual(unknownPlaceholders('Hi {user}, welcome to {server}'), []);
+  assert.deepEqual(unknownPlaceholders('Hi {name} and {name}, {Server}!'), [
+    '{name}',
+    '{Server}',
+  ]);
+  assert.deepEqual(unknownPlaceholders('a { b } c'), [], 'spaces are not placeholders');
 });

@@ -166,9 +166,17 @@ export function createOllama({
     chat({ messages, tools }) {
       return queue.run(async () => {
         // Start Ollama on demand (and hold the idle stop off) when a manager is wired.
-        await server?.acquire();
+        const up = await server?.acquire();
         try {
           return await generate({ messages, tools });
+        } catch (error) {
+          // The manager tried to start a local server and it never answered:
+          // say "could not start", which points at a different fix than
+          // "offline".
+          if (error instanceof OllamaUnavailableError && server && up === false) {
+            error.startFailed = Boolean(server.canStart);
+          }
+          throw error;
         } finally {
           server?.release();
         }

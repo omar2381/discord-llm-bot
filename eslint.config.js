@@ -2,7 +2,18 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['node_modules/**', 'data/**', 'coverage/**', 'reference/**'] },
+  {
+    // .claude/ holds agent worktrees (whole second checkouts); graphify-out/ is
+    // generated. Neither is this repo's code.
+    ignores: [
+      'node_modules/**',
+      'data/**',
+      'coverage/**',
+      'reference/**',
+      '.claude/**',
+      'graphify-out/**',
+    ],
+  },
   js.configs.recommended,
   {
     languageOptions: {

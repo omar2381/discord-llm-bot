@@ -14,6 +14,14 @@ export function renderWelcome(template, { userId, username, serverName, memberCo
     .replaceAll('{memberCount}', String(memberCount));
 }
 
+export const PLACEHOLDERS = ['{user}', '{username}', '{server}', '{memberCount}'];
+
+/** Placeholders in a template that renderWelcome will not fill, e.g. "{name}". */
+export function unknownPlaceholders(template) {
+  const found = String(template ?? '').match(/\{[^{}\s]{1,30}\}/g) ?? [];
+  return [...new Set(found.filter((p) => !PLACEHOLDERS.includes(p)))];
+}
+
 export const MAX_MENU_ROLES = 25;
 const BUTTONS_PER_ROW = 5;
 

@@ -1,4 +1,5 @@
 import { AI_DISABLED_MESSAGE, systemPrompt } from './prompts.js';
+import { userMessageFor } from '../util/reply.js';
 import { TOOLS_BY_NAME, memberMayUse, toolSchemas } from './tools.js';
 import { recallFacts } from './memory.js';
 import { RECALL_LIMIT } from './memory.js';
@@ -147,7 +148,7 @@ async function runToolCall({ call, toolCtx, pending, confirmations, member, chan
 }
 
 /** Run a destructive tool after the asker pressed Confirm. */
-export async function executeConfirmed({ action, toolCtx, member, channel }) {
+export async function executeConfirmed({ action, toolCtx, member, channel, logger }) {
   const tool = TOOLS_BY_NAME.get(action.toolName);
   if (!tool) return { error: 'That action no longer exists.' };
 
@@ -155,5 +156,12 @@ export async function executeConfirmed({ action, toolCtx, member, channel }) {
   if (!memberMayUse(tool, { member, channel })) {
     return { error: 'You no longer have permission for that.' };
   }
-  return tool.execute(action.args, toolCtx);
+  try {
+    return await tool.execute(action.args, toolCtx);
+  } catch (error) {
+    // Shown under the message as "Not done: ...", so it must be words for a
+    // person (a missing permission, a deleted role), never Discord's raw text.
+    logger?.warn({ err: error, tool: action.toolName }, 'confirmed AI action failed');
+    return { error: userMessageFor(error) };
+  }
 }

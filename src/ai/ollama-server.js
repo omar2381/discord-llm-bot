@@ -146,6 +146,11 @@ export function createOllamaServer({
   }
 
   return {
+    /** Whether this manager would start a server (only for a local URL). */
+    get canStart() {
+      return isLocalUrl(url);
+    },
+
     /** Whether this bot started the running server. */
     get owned() {
       return child !== null && !childExited;

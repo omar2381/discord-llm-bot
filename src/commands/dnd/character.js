@@ -1,4 +1,6 @@
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
+import { COLOURS } from '../../util/style.js';
+import { EMBED_FIELD_LIMIT, fitLines } from '../../util/splitMessage.js';
 import { campaignForChannel } from '../../features/dnd/campaigns.js';
 import {
   createCharacter,
@@ -78,11 +80,18 @@ export const data = new SlashCommandBuilder()
 
 export const cooldownSeconds = 3;
 
+export const examples = [
+  '/character create name:Wren class:rogue ancestry:Halfling',
+  '/character sheet',
+  '/character rest kind:long',
+];
+
 export async function execute(interaction, ctx) {
   const campaign = campaignForChannel(ctx.db, interaction.channelId);
   if (!campaign) {
     return interaction.reply({
-      content: 'Run this inside a campaign thread.',
+      content:
+        'Characters live in a campaign thread. Run this inside one; `/campaign list` shows them.',
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -130,7 +139,7 @@ export async function execute(interaction, ctx) {
     const character = getCharacterFor(ctx.db, campaign.id, interaction.user.id);
     if (!character) {
       return interaction.reply({
-        content: 'You have no character here.',
+        content: 'You have no character here. `/character create` makes one.',
         flags: MessageFlags.Ephemeral,
       });
     }
@@ -159,7 +168,9 @@ export function sheetEmbed(db, character) {
     })
     .join(' · ');
 
+  const ratio = character.hp_max ? character.hp_current / character.hp_max : 0;
   const embed = new EmbedBuilder()
+    .setColor(ratio > 0.5 ? COLOURS.ok : ratio > 0 ? COLOURS.warn : COLOURS.danger)
     .setTitle(character.name)
     .setDescription(
       `Level ${character.level} ${character.ancestry} ${definition?.label ?? character.class}`,
@@ -196,11 +207,13 @@ export function sheetEmbed(db, character) {
   embed.addFields({
     name: 'Carrying',
     value: items.length
-      ? items
-          .map((item) =>
+      ? fitLines(
+          items.map((item) =>
             item.quantity > 1 ? `${item.name} ×${item.quantity}` : item.name,
-          )
-          .join(', ')
+          ),
+          EMBED_FIELD_LIMIT,
+          { separator: ', ' },
+        )
       : 'nothing worth listing',
   });
 

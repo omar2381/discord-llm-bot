@@ -6,6 +6,8 @@ export const data = new SlashCommandBuilder()
 
 export const cooldownSeconds = 3;
 
+export const examples = ['/ping'];
+
 export async function execute(interaction) {
   const sent = await interaction.reply({
     content: 'Pinging...',

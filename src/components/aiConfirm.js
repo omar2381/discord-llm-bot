@@ -2,6 +2,7 @@ import { MessageFlags } from 'discord.js';
 import { executeConfirmed } from '../ai/agent.js';
 import { logAction } from '../features/modlog.js';
 import { modlogActionFor } from '../ai/tools.js';
+import { PENDING_TTL_MS } from '../ai/pending.js';
 
 const DISCORD_LIMIT = 2000;
 
@@ -32,7 +33,7 @@ export async function execute(interaction, ctx) {
 
   if (!ctx.ai.enabled) {
     return interaction.reply({
-      content: 'The AI is not configured.',
+      content: 'The AI is turned off on this bot, so this can no longer be confirmed.',
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -49,8 +50,14 @@ export async function execute(interaction, ctx) {
     });
   }
   if (claim.error) {
-    return interaction.reply({
-      content: 'That has expired. Ask again.',
+    // Expired, or from before a restart (confirmations live in memory on
+    // purpose). Take the dead buttons off so nobody else presses them.
+    await interaction.update({
+      ...afterAnswer(interaction.message, id, 'Expired: not done.'),
+      allowedMentions: { parse: [] },
+    });
+    return interaction.followUp({
+      content: `This confirmation has expired (they last ${PENDING_TTL_MS / 60000} minutes and do not survive a restart). Ask again.`,
       flags: MessageFlags.Ephemeral,
     });
   }
@@ -76,6 +83,7 @@ export async function execute(interaction, ctx) {
     },
     member: interaction.member,
     channel: interaction.channel,
+    logger: ctx.logger,
   });
 
   if (result.error) {

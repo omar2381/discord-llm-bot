@@ -18,7 +18,7 @@ is all it takes. No central registry to update.
 
 | Path | Contract |
 |---|---|
-| `src/commands/**` | exports `data` (a `SlashCommandBuilder`), `execute(interaction, ctx)`, optionally `cooldownSeconds` |
+| `src/commands/**` | exports `data` (a `SlashCommandBuilder`), `execute(interaction, ctx)`, optionally `cooldownSeconds`, `botPermissions` (checked before it runs), `examples` (for `/help`) and `autocomplete`; `src/util/registry.js` checks the exports when loading |
 | `src/events/**` | exports `name`, `execute(...args, ctx)`, optionally `once` |
 | `src/components/**` | exports `prefix` and `execute(interaction, ctx)`; custom IDs are `prefix:arg1:arg2` |
 | `src/features/**` | Discord-free logic, unit tested directly |
@@ -26,6 +26,8 @@ is all it takes. No central registry to update.
 | `src/ai/dm/**` | the dungeon master |
 
 `ctx` is `{ db, config, logger, client, commands, components, ai }`.
+
+User-facing refusals and errors go through `src/util/reply.js` (private, no pings, never raw error text); AI failures through `src/ai/errors.js`. A handler that has not answered in 2 s is deferred for it (`src/util/deadline.js`).
 
 ## Two rules that are load-bearing, not stylistic
 

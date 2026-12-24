@@ -2,7 +2,7 @@ import { Events, PermissionFlagsBits } from 'discord.js';
 import { SpamTracker, findBannedWord } from '../features/automod.js';
 import { getBannedWords, getSettings } from '../features/guildSettings.js';
 import { logAction } from '../features/modlog.js';
-import { answer, canSendIn } from '../ai/index.js';
+import { answer, canSendIn, retryComponents } from '../ai/index.js';
 import { campaignForChannel } from '../features/dnd/campaigns.js';
 import { footerFor, takeTurn } from '../features/dnd/play.js';
 
@@ -129,7 +129,12 @@ async function maybeAnswer(message, ctx) {
   if (result.refused) {
     await message.reply({
       content: result.refused,
-      allowedMentions: { repliedUser: true },
+      components: retryComponents(ctx, {
+        result,
+        userId: message.author.id,
+        prompt,
+      }),
+      allowedMentions: { repliedUser: true, parse: [] },
     });
     return;
   }

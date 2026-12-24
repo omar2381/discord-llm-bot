@@ -36,6 +36,8 @@ export const data = new SlashCommandBuilder()
 
 export const cooldownSeconds = 2;
 
+export const examples = ['/8ball question:Will it rain tomorrow?'];
+
 export async function execute(interaction) {
   const question = interaction.options.getString('question');
   const answer = ANSWERS[Math.floor(Math.random() * ANSWERS.length)];

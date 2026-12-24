@@ -623,3 +623,25 @@ _(The agent records any changes from this plan here, with a one-line reason.)_
   which `/campaign start` needs.
 - 2026-11-22: Answering one AI confirmation removes only that action's buttons and adds a
   status line under the reply (it used to replace the message and drop every other row).
+- 2026-12-24: One reply helper (`src/util/reply.js`) for every refusal: private, ping-free,
+  naming the missing permission or role and the fix. Commands may export `botPermissions`
+  (checked from `appPermissions` before `execute`), `examples` (for `/help`) and
+  `autocomplete`. Not in the original plan; added so "I can't" always says why.
+- 2026-12-24: A three-second safety net (`src/util/deadline.js`) defers any interaction a
+  handler has not answered after two seconds and reroutes its later reply. A blocked event
+  loop (a synchronous SQLite call that hangs) is outside what any timer can catch.
+- 2026-12-24: AI failures share one table (`src/ai/errors.js`) for the assistant and the
+  dungeon master, now telling "could not start" apart from "offline". Timeouts and outages
+  offer a Retry button only the asker can press, kept in memory like confirmations.
+- 2026-12-24: Commands, components and events load through `src/util/registry.js`, which
+  checks each file's contract and catches duplicates; `deploy:commands` refuses to register
+  a partial set, and a test loads every real file. Event handlers are wrapped so a throw is
+  logged with the event name.
+- 2026-12-24: `/rps` is server-only (`setContexts(0)`): someone else has to press Accept.
+  Needs `npm run deploy:commands` to take effect in Discord.
+- 2026-12-24: Long lists (reminders, warnings, memories, campaigns, banned words) are cut to
+  Discord's limits; 25 long reminders or 40 long warnings used to make the reply fail.
+- 2026-12-24: ESLint and Prettier skip `.claude/` (agent worktrees, full second checkouts)
+  and `graphify-out/`; the leftover `overnight/makefile` worktree made `npm run lint` fail.
+- 2026-12-24: None of the above has run against a real Discord server; it is tested with
+  fake interaction objects only.

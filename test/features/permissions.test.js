@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   botCanManageRole,
   canModerate,
+  dangerousRoleReason,
+  missingIn,
   isDangerousRole,
 } from '../../src/features/permissions.js';
 
@@ -35,7 +37,7 @@ test('without the permission, nothing happens', () => {
     guildOwnerId: owner,
   });
   assert.equal(result.ok, false);
-  assert.match(result.reason, /do not have permission/);
+  assert.match(result.reason, /You need \*\*kick\*\*/);
 });
 
 test('you cannot act on someone at or above your own level', () => {
@@ -61,7 +63,47 @@ test('the bot must outrank the target too', () => {
     guildOwnerId: owner,
   });
   assert.equal(result.ok, false);
-  assert.match(result.reason, /above me/);
+  assert.match(result.reason, /not below my highest role/);
+  assert.match(result.reason, /Fix: Server Settings → Roles, drag/);
+});
+
+test('reasons name the roles and the permission involved', () => {
+  const named = (id, position, roleName, permissions = []) => ({
+    ...member(id, position, permissions),
+    displayName: id,
+    roles: { highest: { position, name: roleName } },
+  });
+  const tooHigh = canModerate({
+    actor: named('mod', 90, 'Mods', ['ModerateMembers']),
+    target: named('Sam', 80, 'Elders'),
+    me: named('bot', 50, 'Bot'),
+    permission: 'ModerateMembers',
+    guildOwnerId: owner,
+  });
+  assert.match(
+    tooHigh.reason,
+    /\*\*Elders\*\* is not below my highest role \(\*\*Bot\*\*\)/,
+  );
+  assert.match(tooHigh.reason, /act on Sam/);
+  assert.match(tooHigh.reason, /drag \*\*Bot\*\* above \*\*Elders\*\*/);
+
+  const noPerm = canModerate({
+    actor: named('mod', 90, 'Mods'),
+    target: named('Sam', 10, 'Members'),
+    me: named('bot', 50, 'Bot'),
+    permission: 'ModerateMembers',
+    guildOwnerId: owner,
+  });
+  assert.match(noPerm.reason, /You need \*\*Timeout Members\*\*/);
+
+  const peer = canModerate({
+    actor: named('mod', 20, 'Mods', ['ModerateMembers']),
+    target: named('Sam', 20, 'Mods'),
+    me: named('bot', 50, 'Bot'),
+    permission: 'ModerateMembers',
+    guildOwnerId: owner,
+  });
+  assert.match(peer.reason, /Sam has a role \(\*\*Mods\*\*\) as high as yours/);
 });
 
 test('self, the bot, the owner and a missing member are all refused', () => {
@@ -128,10 +170,41 @@ test('the bot can only manage roles below its own, and needs the permission', ()
   };
 
   assert.equal(botCanManageRole({ me: withPerm, role: role(10) }).ok, true);
-  assert.match(botCanManageRole({ me: withPerm, role: role(60) }).reason, /above mine/);
+  assert.match(
+    botCanManageRole({ me: withPerm, role: role(60) }).reason,
+    /not below my highest role/,
+  );
   assert.match(
     botCanManageRole({ me: withPerm, role: role(10, [], true) }).reason,
     /integration/,
   );
-  assert.match(botCanManageRole({ me: without, role: role(10) }).reason, /Manage Roles/);
+  const missing = botCanManageRole({ me: without, role: role(10) }).reason;
+  assert.match(missing, /I need \*\*Manage Roles\*\*/);
+  assert.match(missing, /Fix: Server Settings → Roles/);
+});
+
+test('a dangerous role is refused naming what makes it dangerous', () => {
+  const mod = {
+    name: 'Mods',
+    managed: false,
+    permissions: { has: (f) => f === 'BanMembers' || f === 'KickMembers' },
+  };
+  assert.match(
+    dangerousRoleReason(mod),
+    /\*\*Mods\*\* carries Ban Members, Kick Members/,
+  );
+  assert.match(
+    dangerousRoleReason({ ...mod, managed: true }, 'to everyone who joins'),
+    /managed by an integration.*to everyone who joins/,
+  );
+});
+
+test('missingIn lists the channel permissions the bot lacks', () => {
+  const channel = { permissionsFor: () => ({ has: (f) => f === 'SendMessages' }) };
+  assert.deepEqual(missingIn(channel, {}, ['SendMessages', 'EmbedLinks']), [
+    'EmbedLinks',
+  ]);
+  assert.deepEqual(missingIn({ permissionsFor: () => null }, {}, ['SendMessages']), [
+    'SendMessages',
+  ]);
 });

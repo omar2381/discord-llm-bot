@@ -10,6 +10,8 @@ export const data = new SlashCommandBuilder()
 
 export const cooldownSeconds = 2;
 
+export const examples = ['/roll dice:d20', '/roll dice:2d6+1', '/roll dice:4d8-2'];
+
 export async function execute(interaction) {
   const input = interaction.options.getString('dice') ?? '1d6';
   const spec = parseDice(input);

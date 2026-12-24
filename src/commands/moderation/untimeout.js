@@ -11,6 +11,10 @@ export const data = new SlashCommandBuilder()
   .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
   .setContexts(0);
 
+export const botPermissions = ['ModerateMembers'];
+
+export const examples = ['/untimeout user:@Sam'];
+
 export async function execute(interaction, ctx) {
   const user = interaction.options.getUser('user');
   const target = await interaction.guild.members.fetch(user.id).catch(() => null);

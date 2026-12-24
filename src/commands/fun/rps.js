@@ -26,7 +26,11 @@ export const data = new SlashCommandBuilder()
     option
       .setName('opponent')
       .setDescription('Only this person may accept; leave empty for anyone'),
-  );
+  )
+  // Someone else has to press Accept, so it needs a server channel.
+  .setContexts(0);
+
+export const examples = ['/rps choice:rock', '/rps choice:spock opponent:@Sam'];
 
 export const cooldownSeconds = 5;
 

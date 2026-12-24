@@ -15,7 +15,9 @@ import {
 } from '../../features/dnd/campaigns.js';
 import { partyFor } from '../../features/dnd/characters.js';
 import { characterLine } from '../../features/dnd/characters.js';
-import { AI_DISABLED_MESSAGE } from '../../ai/prompts.js';
+import { COLOURS } from '../../util/style.js';
+import { notice } from '../../util/reply.js';
+import { EMBED_FIELD_LIMIT, fitLines } from '../../util/splitMessage.js';
 
 export const data = new SlashCommandBuilder()
   .setName('campaign')
@@ -55,6 +57,19 @@ export const data = new SlashCommandBuilder()
 
 export const cooldownSeconds = 3;
 
+export const examples = [
+  '/campaign start name:The Sunken Crypt tone:grim and wet',
+  '/campaign status',
+  '/campaign recap',
+];
+
+/** /campaign start makes a thread and posts in it; the rest only reply. */
+export function botPermissions(interaction) {
+  return interaction.options.getSubcommand(false) === 'start'
+    ? ['ViewChannel', 'CreatePublicThreads', 'SendMessagesInThreads']
+    : [];
+}
+
 export async function execute(interaction, ctx) {
   const sub = interaction.options.getSubcommand();
   const ephemeral = { flags: MessageFlags.Ephemeral };
@@ -73,12 +88,18 @@ export async function execute(interaction, ctx) {
   if (sub === 'status') {
     const party = partyFor(ctx.db, campaign.id);
     const embed = new EmbedBuilder()
+      .setColor(COLOURS.story)
       .setTitle(campaign.name)
-      .setDescription(campaign.scene || 'The adventure has not started yet.')
+      .setDescription(
+        campaign.scene || 'The adventure has not started yet. `/begin` opens the scene.',
+      )
       .addFields({
         name: `Party (${party.length})`,
         value: party.length
-          ? party.map((character) => characterLine(character)).join('\n')
+          ? fitLines(
+              party.map((character) => characterLine(character)),
+              EMBED_FIELD_LIMIT,
+            )
           : 'Nobody yet. Try `/character create`.',
       })
       .setFooter({
@@ -140,10 +161,11 @@ function canManage(interaction, campaign) {
 
 async function start(interaction, ctx, ephemeral) {
   if (!ctx.ai.enabled) {
-    return interaction.reply({
-      content: `${AI_DISABLED_MESSAGE} The dungeon master needs it; everything else works without.`,
-      ...ephemeral,
-    });
+    return interaction.reply(
+      notice(
+        'The dungeon master needs the AI, which is turned off on this bot (no OLLAMA_URL is set). Everything else still works, characters included.',
+      ),
+    );
   }
 
   if (interaction.channel.isThread()) {
@@ -200,10 +222,14 @@ async function start(interaction, ctx, ephemeral) {
 async function list(interaction, ctx, ephemeral) {
   const campaigns = campaignsInGuild(ctx.db, interaction.guildId);
   if (!campaigns.length) {
-    return interaction.reply({ content: 'No campaigns here yet.', ...ephemeral });
+    return interaction.reply(
+      notice(
+        'No campaigns here yet. `/campaign start name:The Sunken Crypt` begins one.',
+      ),
+    );
   }
 
-  const lines = campaigns.slice(0, 20).map((campaign) => {
+  const lines = campaigns.map((campaign) => {
     const party = partyFor(ctx.db, campaign.id).length;
     const when = campaign.last_played_at
       ? time(Math.floor(campaign.last_played_at / 1000), 'R')
@@ -212,7 +238,7 @@ async function list(interaction, ctx, ephemeral) {
   });
 
   return interaction.reply({
-    content: lines.join('\n'),
+    content: fitLines(lines),
     allowedMentions: { parse: [] },
     ...ephemeral,
   });

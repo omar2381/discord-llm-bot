@@ -51,6 +51,14 @@ export class PendingActions {
     return { action: item };
   }
 
+  /**
+   * Put a claimed item back, same id and expiry, when the claimer turned out
+   * not to be able to use it yet (rate limited, say).
+   */
+  restore(item) {
+    if (item?.id && this.#now() <= item.expiresAt) this.#items.set(item.id, item);
+  }
+
   sweep() {
     const now = this.#now();
     for (const [id, item] of this.#items) {

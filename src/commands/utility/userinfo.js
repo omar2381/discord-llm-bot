@@ -1,4 +1,5 @@
 import { EmbedBuilder, SlashCommandBuilder, time } from 'discord.js';
+import { COLOURS } from '../../util/style.js';
 
 export const data = new SlashCommandBuilder()
   .setName('userinfo')
@@ -9,6 +10,8 @@ export const data = new SlashCommandBuilder()
   .setContexts(0);
 
 export const cooldownSeconds = 5;
+
+export const examples = ['/userinfo', '/userinfo user:@Sam'];
 
 export async function execute(interaction) {
   const user = interaction.options.getUser('user') ?? interaction.user;
@@ -22,6 +25,8 @@ export async function execute(interaction) {
     : [];
 
   const embed = new EmbedBuilder()
+    // Their name colour in this server, or the bot's colour if they have none.
+    .setColor(member?.displayColor || COLOURS.brand)
     .setTitle(user.tag)
     .setThumbnail(user.displayAvatarURL({ size: 256 }))
     .addFields(
@@ -33,7 +38,9 @@ export async function execute(interaction) {
       },
       {
         name: `Roles (${roles.length})`,
-        value: roles.length ? roles.slice(0, 20).join(' ') : 'none',
+        value: roles.length
+          ? `${roles.slice(0, 20).join(' ')}${roles.length > 20 ? ` and ${roles.length - 20} more` : ''}`
+          : 'none',
       },
     )
     .setFooter({ text: `ID ${user.id}` });

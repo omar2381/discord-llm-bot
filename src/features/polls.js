@@ -15,7 +15,9 @@ export function parsePollOptions(input) {
     .filter(Boolean);
 
   if (options.length < MIN_OPTIONS) {
-    return { error: `Give at least ${MIN_OPTIONS} options, separated by \`|\`.` };
+    return {
+      error: `Give at least ${MIN_OPTIONS} options, separated by \`|\`, e.g. \`yes | no | maybe\`.`,
+    };
   }
   if (options.length > MAX_OPTIONS) {
     return { error: `Discord polls allow at most ${MAX_OPTIONS} options.` };

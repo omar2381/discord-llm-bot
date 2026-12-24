@@ -34,4 +34,6 @@ export function systemPrompt({ botName, serverName, speaker, memories, today }) 
   return lines.join('\n');
 }
 
-export const AI_DISABLED_MESSAGE = 'AI is not configured on this bot.';
+/** Shown wherever the AI is needed but OLLAMA_URL is empty. */
+export const AI_DISABLED_MESSAGE =
+  'The AI is turned off on this bot (no OLLAMA_URL is set). Everything else still works.';
