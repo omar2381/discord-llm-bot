@@ -46,6 +46,7 @@ export function createOllamaServer({
   let child = null;
   let childExited = true;
   let starting = null;
+  let stopping = null; // the idle stop while it runs; new requests wait for it
   let timer = null;
   let inFlight = 0;
 
@@ -128,19 +129,25 @@ export function createOllamaServer({
     }
   }
 
+  async function idleStop() {
+    logger.info('Ollama idle; unloading the model');
+    await unloadModel();
+    // A request that arrived while the model was unloading needs the server.
+    if (!child || inFlight > 0) return;
+    await stopChild();
+    logger.info('stopped the Ollama server this bot started');
+  }
+
   function armIdle() {
     clearTimeout(timer);
     timer = null;
     if (!idleMs || inFlight > 0) return;
-    timer = setTimeout(async () => {
+    timer = setTimeout(() => {
       timer = null;
       if (inFlight > 0) return;
-      logger.info('Ollama idle; unloading the model');
-      await unloadModel();
-      if (child) {
-        await stopChild();
-        logger.info('stopped the Ollama server this bot started');
-      }
+      stopping = idleStop().finally(() => {
+        stopping = null;
+      });
     }, idleMs);
     timer.unref?.();
   }
@@ -165,6 +172,9 @@ export function createOllamaServer({
       inFlight++;
       clearTimeout(timer);
       timer = null;
+      // A server on its way out still answers health checks. Let the stop
+      // finish (or notice this request), then look.
+      if (stopping) await stopping;
       if ((await health()).ok) return true;
       if (!isLocalUrl(url)) return false;
       starting ??= launch().finally(() => {
@@ -182,6 +192,7 @@ export function createOllamaServer({
     async stop() {
       clearTimeout(timer);
       timer = null;
+      if (stopping) await stopping;
       if (child) {
         await unloadModel();
         await stopChild();

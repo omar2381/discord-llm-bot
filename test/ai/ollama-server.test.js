@@ -139,6 +139,81 @@ test('a new request resets the idle timer', async () => {
   }
 });
 
+test('a request arriving while the idle model unloads keeps the server', async () => {
+  const h = harness({ upAfter: 1 });
+  let finishUnload;
+  const unloading = new Promise((resolve) => {
+    h.fetchImpl = async (url) => {
+      if (String(url).endsWith('/api/ps')) {
+        return new Response(JSON.stringify({ models: [{ name: 'm' }] }), { status: 200 });
+      }
+      resolve();
+      await new Promise((done) => (finishUnload = done));
+      return new Response('{}', { status: 200 });
+    };
+  });
+  try {
+    const server = createOllamaServer({
+      url: LOCAL,
+      model: 'm',
+      idleMs: 10,
+      pollMs: 1,
+      ...h,
+    });
+    await server.acquire();
+    server.release();
+    await unloading;
+    const next = server.acquire();
+    finishUnload();
+    assert.equal(await next, true);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(h.killed.length, 0, 'the server in use was not stopped');
+    assert.equal(server.owned, true);
+  } finally {
+    h.restore();
+  }
+});
+
+test('a request arriving while the server is stopping waits, then starts a new one', async () => {
+  // Like the real one, a server told to stop answers until it has exited.
+  const h = harness();
+  let up = false;
+  h.health = async () => ({ ok: up });
+  const spawn = h.spawn;
+  h.spawn = (...args) => {
+    const child = spawn(...args);
+    up = true;
+    child.on('exit', () => (up = false));
+    return child;
+  };
+  let killedOne;
+  const killing = new Promise((resolve) => (killedOne = resolve));
+  process.kill = (pid, sig) => {
+    h.killed.push([pid, sig]);
+    const { child } = h.spawned.at(-1);
+    setTimeout(() => child.emit('exit'), 40);
+    killedOne();
+    return true;
+  };
+  try {
+    const server = createOllamaServer({
+      url: LOCAL,
+      model: 'm',
+      idleMs: 10,
+      pollMs: 1,
+      ...h,
+    });
+    await server.acquire();
+    server.release();
+    await killing;
+    assert.equal(await server.acquire(), true);
+    assert.equal(up, true, 'the server handed out is one that is running');
+    assert.equal(h.spawned.length, 2);
+  } finally {
+    h.restore();
+  }
+});
+
 test('stop() at shutdown stops only an owned server', async () => {
   const h = harness();
   try {
