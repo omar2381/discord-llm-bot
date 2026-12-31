@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { migrate } from '../../src/db/index.js';
 import { playTurn, summariseCampaign } from '../../src/ai/dm/index.js';
+import { SUMMARY_PROMPT } from '../../src/ai/dm/prompt.js';
+import { takeTurn } from '../../src/features/dnd/play.js';
 import {
   campaignForChannel,
   createCampaign,
@@ -329,5 +331,39 @@ test('experience awarded after damage in the same turn keeps the damage', async 
   const after = partyFor(db, campaign.id)[0];
   assert.equal(after.xp, 10);
   assert.equal(after.hp_current, before.hp_current - 3, 'the damage was not undone');
+  db.close();
+});
+
+test("the player's action is in the prompt once", async () => {
+  const { db, campaign } = setup();
+  await playTurn({ ollama: scripted([]), db, campaign, action: 'I look in.', actor });
+
+  const ollama = scripted([]);
+  await playTurn({ ollama, db, campaign, action: 'I light a torch.', actor });
+  const said = ollama.sent[0].filter((m) => m.role === 'user').map((m) => m.content);
+  assert.deepEqual(said, ['Thorn: I look in.', 'Thorn: I light a torch.']);
+  db.close();
+});
+
+test('a campaign opened with /begin and played by talking gets its story so far', async () => {
+  const { db } = setup();
+  let summaries = 0;
+  const ollama = {
+    async chat({ messages }) {
+      const summarising = messages[0].content === SUMMARY_PROMPT;
+      if (summarising) summaries++;
+      return { content: summarising ? 'So far.' : 'It is quiet.', toolCalls: [] };
+    },
+  };
+  const ctx = { db, ai: { enabled: true, ollama }, logger: { warn() {} } };
+  const turn = (action) =>
+    takeTurn({ ctx, campaign: campaignForChannel(db, 't1'), action, actor });
+
+  await turn(null);
+  for (let i = 0; i < 25; i++) await turn(`step ${i}`);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(summaries, 2, '51 log entries pass 20 and 40');
+  assert.equal(campaignForChannel(db, 't1').summary, 'So far.');
   db.close();
 });

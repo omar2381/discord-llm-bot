@@ -233,12 +233,14 @@ test('the log is capped and returned oldest first', () => {
   db.close();
 });
 
-test('a summary is asked for every so many turns', () => {
-  const { db } = setup();
-  assert.equal(needsSummary({ turn_count: 0 }), false);
-  assert.equal(needsSummary({ turn_count: SUMMARISE_EVERY }), true);
-  assert.equal(needsSummary({ turn_count: SUMMARISE_EVERY + 1 }), false);
-  db.close();
+test('a summary is asked for when a turn passes a multiple, landing on it or not', () => {
+  const every = SUMMARISE_EVERY;
+  assert.equal(needsSummary(0, 0), false);
+  assert.equal(needsSummary(0, 1), false);
+  assert.equal(needsSummary(every - 2, every), true, 'landing on it');
+  assert.equal(needsSummary(every - 1, every + 1), true, 'stepping over it');
+  assert.equal(needsSummary(every, every + 2), false, 'once, not again next turn');
+  assert.equal(needsSummary(2 * every - 1, 2 * every + 4), true);
 });
 
 test('deleting a campaign takes its characters and items with it', () => {

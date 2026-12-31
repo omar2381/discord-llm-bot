@@ -645,3 +645,6 @@ _(The agent records any changes from this plan here, with a one-line reason.)_
   and `graphify-out/`; the leftover `overnight/makefile` worktree made `npm run lint` fail.
 - 2026-12-24: None of the above has run against a real Discord server; it is tested with
   fake interaction objects only.
+- 2026-12-31: The dungeon master's summary was due only when the log count landed exactly on
+  a multiple of twenty, which a game of `/begin` and plain turns never does; it is now due
+  when a turn passes one. The player's action is also no longer in the prompt twice.
