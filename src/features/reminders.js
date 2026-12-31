@@ -49,11 +49,58 @@ export function formatReminderLine(reminder, now = Date.now()) {
   return `\`${reminder.id}\` ${when} - ${reminder.message}`;
 }
 
+/** Discord answered and refused (channel gone, DMs closed): trying again changes nothing. */
+function refused(error) {
+  const status = error?.status;
+  return status >= 400 && status < 500 && status !== 401 && status !== 429;
+}
+
+/**
+ * Send one reminder where it was set, or as a direct message when that channel
+ * is gone or closed to the bot. Throws what stopped it, so the loop can tell a
+ * refusal from a dropped connection.
+ */
+export async function deliverReminder(client, reminder) {
+  // A try that got through but whose answer was lost is not posted twice.
+  const once = {
+    nonce: `r${reminder.id}-${reminder.due_at}`.slice(0, 25),
+    enforceNonce: true,
+  };
+  try {
+    const channel = await client.channels.fetch(reminder.channel_id);
+    if (channel?.isTextBased()) {
+      await channel.send({
+        content: `<@${reminder.user_id}> reminder: ${reminder.message}`,
+        allowedMentions: { users: [reminder.user_id] },
+        ...once,
+      });
+      return;
+    }
+  } catch (error) {
+    if (!refused(error)) throw error;
+  }
+  const user = await client.users.fetch(reminder.user_id);
+  await user.send({ content: `Reminder: ${reminder.message}`, ...once });
+}
+
+/** How long a reminder that cannot be sent is tried again before it is dropped. */
+export const RETRY_FOR_MS = 24 * 60 * 60 * 1000;
+
 /**
  * Poll for due reminders and deliver them. Returns a stop function. The sender
  * is injected so the loop can be tested without a Discord client.
+ *
+ * A reminder goes once it was sent or Discord refused it. While the network or
+ * Discord is down (a laptop that just woke up) it stays for the next pass.
  */
-export function startReminderLoop({ db, logger, send, intervalMs = 30000 }) {
+export function startReminderLoop({
+  db,
+  logger,
+  send,
+  intervalMs = 30000,
+  retryForMs = RETRY_FOR_MS,
+}) {
+  const failingSince = new Map();
   // One pass at a time: a pass that outlasts the interval (a backlog after
   // downtime, a slow Discord) would otherwise overlap the next, and both
   // would send the reminders neither had deleted yet.
@@ -66,8 +113,20 @@ export function startReminderLoop({ db, logger, send, intervalMs = 30000 }) {
         try {
           await send(reminder);
         } catch (error) {
+          const since = failingSince.get(reminder.id) ?? Date.now();
+          if (!refused(error) && Date.now() - since < retryForMs) {
+            if (!failingSince.has(reminder.id)) {
+              logger?.warn(
+                { err: error, id: reminder.id },
+                'reminder not sent, will retry',
+              );
+              failingSince.set(reminder.id, since);
+            }
+            continue;
+          }
           logger?.warn({ err: error, id: reminder.id }, 'could not deliver reminder');
         }
+        failingSince.delete(reminder.id);
         deleteReminder(db, reminder.id);
       }
     } finally {

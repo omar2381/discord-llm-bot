@@ -5,7 +5,7 @@ import { getConfig } from './config.js';
 import { logger } from './logger.js';
 import { openDatabase } from './db/index.js';
 import { bindEvents, loadRegistry } from './util/registry.js';
-import { startReminderLoop } from './features/reminders.js';
+import { deliverReminder, startReminderLoop } from './features/reminders.js';
 import { purgeOldGames } from './components/rps.js';
 import { createAi } from './ai/index.js';
 
@@ -57,20 +57,7 @@ client.once(Events.ClientReady, () => {
   stopReminders = startReminderLoop({
     db,
     logger,
-    async send(reminder) {
-      const channel = await client.channels.fetch(reminder.channel_id).catch(() => null);
-      const content = `<@${reminder.user_id}> reminder: ${reminder.message}`;
-      if (channel?.isTextBased()) {
-        await channel.send({
-          content,
-          allowedMentions: { users: [reminder.user_id] },
-        });
-        return;
-      }
-      // The channel is gone or unreadable; fall back to a direct message.
-      const user = await client.users.fetch(reminder.user_id);
-      await user.send(`Reminder: ${reminder.message}`);
-    },
+    send: (reminder) => deliverReminder(client, reminder),
   });
 });
 

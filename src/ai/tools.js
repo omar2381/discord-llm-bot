@@ -276,11 +276,22 @@ export const TOOLS = [
       return `delete ${args.count} message(s)${args.user_id ? ` from <@${args.user_id}>` : ''}`;
     },
     async execute(args, ctx) {
-      const fetched = await ctx.channel.messages.fetch({ limit: args.count });
-      const candidates = args.user_id
-        ? fetched.filter((message) => message.author.id === args.user_id)
-        : fetched;
+      // Counted back from the request itself: the request and the question with
+      // the Confirm button came later, and are not what was meant.
+      const fetched = await ctx.channel.messages.fetch({
+        limit: args.user_id ? 100 : args.count,
+        ...(ctx.askedAt ? { before: ctx.askedAt } : {}),
+      });
+      const candidates = [...fetched.values()]
+        .filter((message) => !args.user_id || message.author.id === args.user_id)
+        .slice(0, args.count);
       const deleted = await ctx.channel.bulkDelete(candidates, true);
+      if (deleted.size === 0) {
+        return {
+          error:
+            'there was nothing to delete (Discord does not bulk delete messages older than 14 days).',
+        };
+      }
       return { status: 'deleted', count: deleted.size };
     },
   },

@@ -103,7 +103,7 @@ export async function execute(interaction, ctx) {
           : 'Nobody yet. Try `/character create`.',
       })
       .setFooter({
-        text: `${campaign.status} · ${campaign.turn_count} turns · started ${new Date(campaign.created_at).toISOString().slice(0, 10)}`,
+        text: `${campaign.status} · ${campaign.turn_count} entries in the log · started ${new Date(campaign.created_at).toISOString().slice(0, 10)}`,
       });
 
     return interaction.reply({ embeds: [embed] });

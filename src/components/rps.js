@@ -7,7 +7,7 @@ const EXPIRED =
   'This challenge has expired (challenges last a day) or was already played. Start one with `/rps`.';
 
 export async function execute(interaction, ctx) {
-  const [, action, gameId] = interaction.customId.split(':');
+  const [, action, gameId, challengeId] = interaction.customId.split(':');
   const game = ctx.db.prepare('SELECT * FROM rps_games WHERE id = ?').get(gameId);
 
   if (!game) {
@@ -34,7 +34,8 @@ export async function execute(interaction, ctx) {
 
     const row = new ActionRowBuilder().addComponents(
       new StringSelectMenuBuilder()
-        .setCustomId(`rps:choose:${gameId}`)
+        // The private menu is another message: remember which one has the Accept button.
+        .setCustomId(`rps:choose:${gameId}:${interaction.message.id}`)
         .setPlaceholder('Pick yours')
         .addOptions(choiceOptions()),
     );
@@ -64,18 +65,18 @@ export async function execute(interaction, ctx) {
 
     ctx.db.prepare('DELETE FROM rps_games WHERE id = ?').run(gameId);
 
-    await interaction.update({ content: 'Done.', components: [] });
-    await interaction.channel?.send({
-      content: message,
-      allowedMentions: { parse: [] },
-    });
+    // The result here too: the bot may not be allowed to post in the channel.
+    await interaction.update({ content: message, components: [] });
 
-    // Drop the Accept button so the challenge cannot be taken twice.
-    try {
-      await interaction.message.edit({ components: [] });
-    } catch {
-      // The original challenge may have been deleted; nothing to tidy up.
-    }
+    // Drop the Accept button: the challenge was played.
+    const challenge = challengeId
+      ? interaction.channel?.messages.edit(challengeId, { components: [] })
+      : null;
+    await Promise.all([
+      interaction.channel?.send({ content: message, allowedMentions: { parse: [] } }),
+      // The challenge may have been deleted; nothing to tidy up then.
+      challenge?.catch(() => {}),
+    ]);
   }
 }
 

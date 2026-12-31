@@ -30,7 +30,7 @@ export const data = new SlashCommandBuilder()
   // Someone else has to press Accept, so it needs a server channel.
   .setContexts(0);
 
-export const examples = ['/rps choice:rock', '/rps choice:spock opponent:@Sam'];
+export const examples = ['/rps choice:rock', '/rps choice:wumpus opponent:@Sam'];
 
 export const cooldownSeconds = 5;
 
