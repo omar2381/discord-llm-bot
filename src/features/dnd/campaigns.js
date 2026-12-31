@@ -84,9 +84,16 @@ export function logSince(db, campaignId, afterId) {
  * Is it time to fold the recent log into the summary? Doing this on a count
  * rather than on token length keeps it predictable, and the cost of being
  * slightly early is only one extra generation.
+ *
+ * One turn writes several log entries (the action, any dice, the narration), so
+ * the count jumps: ask whether the turn passed a multiple of SUMMARISE_EVERY,
+ * not whether it landed on one. After /begin (one entry) and plain turns (two
+ * each) the count is always odd and would never land on one.
  */
-export function needsSummary(campaign) {
-  return campaign.turn_count > 0 && campaign.turn_count % SUMMARISE_EVERY === 0;
+export function needsSummary(countBefore, countAfter) {
+  return (
+    Math.floor(countAfter / SUMMARISE_EVERY) > Math.floor(countBefore / SUMMARISE_EVERY)
+  );
 }
 
 /**

@@ -165,7 +165,8 @@ the model asks, the bot does it and writes it down. If the model claims
 something in prose that it did not do with a tool, nothing happens, and the
 next turn's prompt quietly contradicts it.
 
-Long campaigns are compressed: every twenty turns the log is folded into a
+Long campaigns are compressed: about every twenty log entries (what players do,
+dice, narration) the log is folded into a
 "story so far", so the prompt stays a constant size however long you play.
 `/campaign recap` prints it.
 

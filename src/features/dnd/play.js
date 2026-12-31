@@ -42,6 +42,8 @@ export async function takeTurn({ ctx, campaign, action, actor }) {
 
   inFlight.add(campaign.id);
   try {
+    // Counted now, not from `campaign`: /begin read that before it deferred.
+    const countBefore = getCampaign(ctx.db, campaign.id)?.turn_count ?? 0;
     const result = await playTurn({
       ollama: ctx.ai.ollama,
       db: ctx.db,
@@ -52,7 +54,7 @@ export async function takeTurn({ ctx, campaign, action, actor }) {
 
     // Compress the log occasionally so the prompt stays a constant size.
     const after = getCampaign(ctx.db, campaign.id);
-    if (after && needsSummary(after)) {
+    if (after && needsSummary(countBefore, after.turn_count)) {
       summariseCampaign({ ollama: ctx.ai.ollama, db: ctx.db, campaign: after }).catch(
         (error) => ctx.logger.warn({ err: error }, 'campaign summary failed'),
       );

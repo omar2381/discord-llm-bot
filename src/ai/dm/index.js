@@ -36,6 +36,10 @@ export async function playTurn({
 }) {
   const party = partyFor(db, campaign.id);
 
+  // Read before the action is logged: the action is sent on its own at the end
+  // of the prompt, and would otherwise be there twice.
+  const history = logAsMessages(recentLog(db, campaign.id));
+
   if (action) {
     addLog(db, campaign.id, {
       kind: 'action',
@@ -62,7 +66,7 @@ export async function playTurn({
         playerNames: party.map((character) => character.name),
       }),
     },
-    ...logAsMessages(recentLog(db, campaign.id)),
+    ...history,
     {
       role: 'user',
       content: action ? `${actor?.name ?? 'A player'}: ${action}` : OPENING_PROMPT,
