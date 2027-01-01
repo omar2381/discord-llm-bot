@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { guardDeadline, runAutocomplete } from '../../src/util/deadline.js';
 import {
@@ -7,6 +7,11 @@ import {
   recordingLogger,
   sleep,
 } from '../helpers/fakes.js';
+
+// The timers under test are unref'd (they must not keep the bot's process alive),
+// and here nothing else does: on Node 22 the run would end while they are pending.
+const alive = setInterval(() => {}, 1000);
+after(() => clearInterval(alive));
 
 const names = (interaction) => interaction.calls.map(([name]) => name);
 

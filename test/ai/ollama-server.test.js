@@ -1,8 +1,13 @@
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { createOllamaServer, isLocalUrl } from '../../src/ai/ollama-server.js';
 import { createOllama } from '../../src/ai/ollama.js';
+
+// The timers under test are unref'd (they must not keep the bot's process alive),
+// and here nothing else does: on Node 22 the run would end while they are pending.
+const alive = setInterval(() => {}, 1000);
+after(() => clearInterval(alive));
 
 const LOCAL = 'http://127.0.0.1:11434';
 
